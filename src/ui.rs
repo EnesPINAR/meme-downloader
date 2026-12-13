@@ -111,6 +111,8 @@ impl MemeDownloaderApp {
             self.config.allowed_chat_id.clone(),
             PathBuf::from(&self.config.download_dir),
             self.config.last_update_id,
+            self.config.send_video_to_telegram,
+            self.config.delete_after_telegram_send,
             stop_flag,
             self.tx.clone(),
             ctx.clone(),
@@ -241,6 +243,7 @@ impl MemeDownloaderApp {
                                 title,
                                 message,
                                 warning,
+                                ..
                             } => {
                                 job.title = Some(title);
                                 if let Some(w) = warning {
@@ -470,6 +473,21 @@ impl eframe::App for MemeDownloaderApp {
                                 }
                             }
                             ui.checkbox(&mut self.config.auto_start_bot, "Açılışta başlat");
+                        });
+
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.checkbox(
+                                &mut self.config.send_video_to_telegram,
+                                "Videoyu Telegram'a geri gönder",
+                            );
+                            ui.add_enabled(
+                                self.config.send_video_to_telegram,
+                                egui::Checkbox::new(
+                                    &mut self.config.delete_after_telegram_send,
+                                    "Gönderdikten sonra bilgisayardan sil",
+                                ),
+                            );
                         });
 
                         if let Some(err) = &self.bot_error {

@@ -10,6 +10,8 @@ pub struct AppConfig {
     pub download_dir: String,
     pub last_update_id: i64,
     pub auto_start_bot: bool,
+    pub send_video_to_telegram: bool,
+    pub delete_after_telegram_send: bool,
 }
 
 impl Default for AppConfig {
@@ -20,6 +22,8 @@ impl Default for AppConfig {
             download_dir: r"C:\Users\Enes\Desktop\meme-downloader\downloads".to_string(),
             last_update_id: 0,
             auto_start_bot: false,
+            send_video_to_telegram: true,
+            delete_after_telegram_send: false,
         }
     }
 }

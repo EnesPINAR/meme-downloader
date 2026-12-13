@@ -1,7 +1,7 @@
 use regex::Regex;
 use std::sync::OnceLock;
 
-pub const MAX_DURATION_SECS: f64 = 30.0;
+pub const MAX_DURATION_SECS: f64 = 40.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TimeRangeInput {
@@ -202,7 +202,7 @@ pub fn decide_download(video_duration: f64, range: &TimeRangeInput) -> DownloadD
         TimeRangeInput::None => {
             if video_duration > MAX_DURATION_SECS {
                 DownloadDecision::Cancel(format!(
-                    "Video 30 saniyeden uzun ({video_duration:.1} sn) ve zaman aralığı belirtilmedi."
+                    "Video 40 saniyeden uzun ({video_duration:.1} sn) ve zaman aralığı belirtilmedi."
                 ))
             } else {
                 DownloadDecision::DownloadFull { warning: None }
@@ -217,18 +217,18 @@ pub fn decide_download(video_duration: f64, range: &TimeRangeInput) -> DownloadD
             let clip_len = end - start;
             if clip_len > MAX_DURATION_SECS {
                 return DownloadDecision::Cancel(format!(
-                    "Seçilen zaman aralığı 30 saniyeyi aşıyor ({clip_len:.1} sn)."
+                    "Seçilen zaman aralığı 40 saniyeyi aşıyor ({clip_len:.1} sn)."
                 ));
             }
             if *start >= video_duration || *end > video_duration + 0.5 {
                 if video_duration > MAX_DURATION_SECS {
                     DownloadDecision::Cancel(format!(
-                        "Hatalı zaman aralığı (video uzunluğu {video_duration:.1} sn) ve video 30 saniyeden uzun."
+                        "Hatalı zaman aralığı (video uzunluğu {video_duration:.1} sn) ve video 40 saniyeden uzun."
                     ))
                 } else {
                     DownloadDecision::DownloadFull {
                         warning: Some(
-                            "Zaman aralığı video süresini aşıyor; video 30 sn'den kısa olduğu için tamamı indiriliyor."
+                            "Zaman aralığı video süresini aşıyor; video 40 sn'den kısa olduğu için tamamı indiriliyor."
                                 .to_string(),
                         ),
                     }
@@ -245,12 +245,12 @@ pub fn decide_download(video_duration: f64, range: &TimeRangeInput) -> DownloadD
         TimeRangeInput::Invalid(reason) => {
             if video_duration > MAX_DURATION_SECS {
                 DownloadDecision::Cancel(format!(
-                    "Hatalı parametre ({reason}) ve video 30 saniyeden uzun ({video_duration:.1} sn). İndirme iptal edildi."
+                    "Hatalı parametre ({reason}) ve video 40 saniyeden uzun ({video_duration:.1} sn). İndirme iptal edildi."
                 ))
             } else {
                 DownloadDecision::DownloadFull {
                     warning: Some(format!(
-                        "Hatalı parametre ({reason}), ancak video 30 sn'den kısa ({video_duration:.1} sn) olduğu için tamamı indiriliyor."
+                        "Hatalı parametre ({reason}), ancak video 40 sn'den kısa ({video_duration:.1} sn) olduğu için tamamı indiriliyor."
                     )),
                 }
             }
@@ -337,52 +337,52 @@ https://youtu.be/badparam123 (abc - def)
 
     #[test]
     fn test_decide_download_rules() {
-        // No range, >30s => Cancel
+        // No range, >40s => Cancel
         assert!(matches!(
             decide_download(45.0, &TimeRangeInput::None),
             DownloadDecision::Cancel(_)
         ));
-        // No range, <=30s => DownloadFull
+        // No range, <=40s => DownloadFull
         assert_eq!(
-            decide_download(30.0, &TimeRangeInput::None),
+            decide_download(40.0, &TimeRangeInput::None),
             DownloadDecision::DownloadFull { warning: None }
         );
-        // Valid range <=30s => DownloadTrimmed
-        let valid_30 = parse_time_range("12.30", "13.00");
+        // Valid range <=40s => DownloadTrimmed
+        let valid_40 = parse_time_range("12.30", "13.10");
         assert!(matches!(
-            decide_download(900.0, &valid_30),
+            decide_download(900.0, &valid_40),
             DownloadDecision::DownloadTrimmed {
                 start: 750.0,
-                end: 780.0,
+                end: 790.0,
                 ..
             }
         ));
-        // Valid range >30s => Cancel
-        let valid_31 = parse_time_range("12.30", "13.01");
+        // Valid range >40s => Cancel
+        let valid_41 = parse_time_range("12.30", "13.11");
         assert!(matches!(
-            decide_download(900.0, &valid_31),
+            decide_download(900.0, &valid_41),
             DownloadDecision::Cancel(_)
         ));
-        // Invalid range, >30s => Cancel
+        // Invalid range, >40s => Cancel
         let invalid = TimeRangeInput::Invalid("test".to_string());
         assert!(matches!(
             decide_download(45.0, &invalid),
             DownloadDecision::Cancel(_)
         ));
-        // Invalid range, <=30s => DownloadFull with warning
+        // Invalid range, <=40s => DownloadFull with warning
         assert!(matches!(
-            decide_download(20.0, &invalid),
+            decide_download(35.0, &invalid),
             DownloadDecision::DownloadFull { warning: Some(_) }
         ));
-        // Out of bounds range, >30s => Cancel
+        // Out of bounds range, >40s => Cancel
         let oob = parse_time_range("01.00", "01.10");
         assert!(matches!(
             decide_download(45.0, &oob),
             DownloadDecision::Cancel(_)
         ));
-        // Out of bounds range, <=30s => DownloadFull with warning
+        // Out of bounds range, <=40s => DownloadFull with warning
         assert!(matches!(
-            decide_download(25.0, &oob),
+            decide_download(35.0, &oob),
             DownloadDecision::DownloadFull { warning: Some(_) }
         ));
     }

@@ -1,8 +1,8 @@
 use crate::downloader::{execute_download, DownloadOutcome};
 use crate::parser::{parse_message_lines, TimeRangeInput};
-use reqwest::blocking::Client;
+use reqwest::blocking::{multipart, Client};
 use serde::Deserialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -110,9 +110,63 @@ fn send_telegram_message(client: &Client, token: &str, chat_id: i64, text: &str)
     let _ = client.post(&url).json(&payload).send();
 }
 
+const MAX_TELEGRAM_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+fn build_upload_client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| format!("Yükleme istemcisi oluşturulamadı: {e}"))
+}
+
+fn send_telegram_video(
+    client: &Client,
+    token: &str,
+    chat_id: i64,
+    file_path: &Path,
+    caption: &str,
+) -> Result<(), String> {
+    let meta = std::fs::metadata(file_path)
+        .map_err(|e| format!("Video dosyası okunamadı: {e}"))?;
+    let size = meta.len();
+    if size > MAX_TELEGRAM_FILE_BYTES {
+        return Err(format!(
+            "Dosya 50 MB Telegram sınırını aşıyor ({:.1} MB). Video yalnızca bilgisayarda saklandı.",
+            size as f64 / (1024.0 * 1024.0)
+        ));
+    }
+
+    let safe_caption: String = caption.chars().take(1000).collect();
+    let form = multipart::Form::new()
+        .text("chat_id", chat_id.to_string())
+        .text("caption", safe_caption)
+        .text("supports_streaming", "true")
+        .file("video", file_path)
+        .map_err(|e| format!("Video dosyası eklenemedi: {e}"))?;
+
+    let url = format!("https://api.telegram.org/bot{token}/sendVideo");
+    let resp = client
+        .post(&url)
+        .multipart(form)
+        .send()
+        .map_err(|e| format!("Telegram video yükleme hatası: {e}"))?;
+
+    let body: TgResponse<serde_json::Value> = resp
+        .json()
+        .map_err(|e| format!("Telegram video yanıtı okunamadı: {e}"))?;
+
+    if !body.ok {
+        return Err(body
+            .description
+            .unwrap_or_else(|| "Video Telegram'a gönderilemedi.".to_string()));
+    }
+
+    Ok(())
+}
+
 pub fn format_range_label(range: &TimeRangeInput) -> String {
     match range {
-        TimeRangeInput::None => "Tamamı (≤30 sn)".to_string(),
+        TimeRangeInput::None => "Tamamı (≤40 sn)".to_string(),
         TimeRangeInput::Valid {
             start_label,
             end_label,
@@ -127,6 +181,8 @@ pub fn start_polling(
     allowed_chat_id: String,
     download_dir: PathBuf,
     initial_offset: i64,
+    send_video_to_telegram: bool,
+    delete_after_telegram_send: bool,
     stop_flag: Arc<AtomicBool>,
     tx: Sender<UiEvent>,
     ctx: eframe::egui::Context,
@@ -154,6 +210,7 @@ pub fn start_polling(
                 return;
             }
         };
+        let upload_client = build_upload_client().unwrap_or_else(|_| client.clone());
 
         let allowed_id: Option<i64> = allowed_chat_id.trim().parse::<i64>().ok();
         let mut offset = if initial_offset > 0 {
@@ -247,32 +304,94 @@ pub fn start_polling(
                         });
                         ctx.request_repaint();
 
-                        let outcome = execute_download(&req, &download_dir);
-                        let reply = match &outcome {
-                            DownloadOutcome::Success {
-                                title,
-                                message,
-                                warning,
-                            } => {
-                                if let Some(w) = warning {
-                                    format!("⚠️ {title}\n{w}\n{message}")
-                                } else {
-                                    format!("✅ {title}\n{message}")
-                                }
-                            }
-                            DownloadOutcome::Cancelled { title, reason } => {
-                                if let Some(t) = title {
-                                    format!("❌ İptal edildi: {t}\nSebep: {reason}")
-                                } else {
-                                    format!("❌ İptal edildi\nSebep: {reason}")
-                                }
-                            }
-                            DownloadOutcome::Error { message } => {
-                                format!("❌ Hata: {message}")
-                            }
-                        };
+                        let mut outcome = execute_download(&req, &download_dir);
+                        let mut sent_as_video = false;
 
-                        send_telegram_message(&client, token.trim(), chat_id, &reply);
+                        if let DownloadOutcome::Success {
+                            title,
+                            message,
+                            warning,
+                            file_path,
+                        } = &mut outcome
+                        {
+                            let caption = if let Some(w) = warning {
+                                format!("⚠️ {title}\n{w}\n{message}")
+                            } else {
+                                format!("✅ {title}\n{message}")
+                            };
+
+                            if send_video_to_telegram {
+                                if let Some(path) = file_path.as_ref() {
+                                    match send_telegram_video(
+                                        &upload_client,
+                                        token.trim(),
+                                        chat_id,
+                                        path,
+                                        &caption,
+                                    ) {
+                                        Ok(()) => {
+                                            sent_as_video = true;
+                                            if delete_after_telegram_send {
+                                                let _ = std::fs::remove_file(path);
+                                                message.push_str(
+                                                    " Telegram'a gönderildi ve bilgisayardan silindi.",
+                                                );
+                                            } else {
+                                                message.push_str(" Telegram'a gönderildi.");
+                                            }
+                                        }
+                                        Err(err) => {
+                                            let fallback = format!(
+                                                "{caption}\n⚠️ Video gönderilemedi: {err}"
+                                            );
+                                            send_telegram_message(
+                                                &client,
+                                                token.trim(),
+                                                chat_id,
+                                                &fallback,
+                                            );
+                                            sent_as_video = true;
+                                            message.push_str(&format!(
+                                                " (Telegram'a gönderilemedi: {err})"
+                                            ));
+                                        }
+                                    }
+                                } else {
+                                    message.push_str(
+                                        " (Video dosyası diskte bulunamadı, Telegram'a gönderilemedi.)",
+                                    );
+                                }
+                            }
+                        }
+
+                        if !sent_as_video {
+                            let reply = match &outcome {
+                                DownloadOutcome::Success {
+                                    title,
+                                    message,
+                                    warning,
+                                    ..
+                                } => {
+                                    if let Some(w) = warning {
+                                        format!("⚠️ {title}\n{w}\n{message}")
+                                    } else {
+                                        format!("✅ {title}\n{message}")
+                                    }
+                                }
+                                DownloadOutcome::Cancelled { title, reason } => {
+                                    if let Some(t) = title {
+                                        format!("❌ İptal edildi: {t}\nSebep: {reason}")
+                                    } else {
+                                        format!("❌ İptal edildi\nSebep: {reason}")
+                                    }
+                                }
+                                DownloadOutcome::Error { message } => {
+                                    format!("❌ Hata: {message}")
+                                }
+                            };
+
+                            send_telegram_message(&client, token.trim(), chat_id, &reply);
+                        }
 
                         let _ = tx.send(UiEvent::JobFinished {
                             id: job_id,

@@ -4,13 +4,13 @@ Telegram botu veya manuel arayüz üzerinden YouTube ve YouTube Shorts videolar�
 
 ## Özellikler
 
-- **Telegram Bot Entegrasyonu:** Telefondan YouTube → *Paylaş → Telegram* ile botunuza gönderdiğiniz linkleri otomatik olarak algılar, indirir ve sonucu sohbete geri bildirir.
+- **Telegram Bot Entegrasyonu:** Telefondan YouTube → *Paylaş → Telegram* ile botunuza gönderdiğiniz linkleri otomatik olarak algılar, indirir ve videoyu doğrudan Telegram sohbetine geri gönderir (50 MB sınırına kadar; isteğe bağlı olarak gönderim sonrası bilgisayardan otomatik silme destekli).
 - **Manuel İndirme:** Uygulama arayüzünden doğrudan link ve başlangıç/bitiş süresi girerek indirme yapabilirsiniz.
 - **YouTube & Shorts Desteği:** Normal YouTube linkleri (`youtu.be/...`, `youtube.com/watch?v=...`) ve Shorts linkleri (`youtube.com/shorts/...`) ile çalışır.
-- **30 Saniye Kuralı & Parametre Doğrulama:**
-  - Zaman aralığı verilmemişse ve video **≤ 30 sn** ise tamamı indirilir; **> 30 sn** ise indirme iptal edilir.
-  - Zaman aralığı verilmişse (ör. `(12.30 - 13.00)` veya `12:30 - 13:00`): aralık **≤ 30 sn** ise yalnızca o aralık indirilir; **> 30 sn** ise indirme iptal edilir.
-  - Hatalı parametre girilmişse: video **> 30 sn** ise indirme iptal edilir; **≤ 30 sn** ise kullanıcı uyarılır ve videonun tamamı indirilir.
+- **40 Saniye Kuralı & Parametre Doğrulama:**
+  - Zaman aralığı verilmemişse ve video **≤ 40 sn** ise tamamı indirilir; **> 40 sn** ise indirme iptal edilir.
+  - Zaman aralığı verilmişse (ör. `(12.30 - 13.00)` veya `12:30 - 13:00`): aralık **≤ 40 sn** ise yalnızca o aralık indirilir; **> 40 sn** ise indirme iptal edilir.
+  - Hatalı parametre girilmişse: video **> 40 sn** ise indirme iptal edilir; **≤ 40 sn** ise kullanıcı uyarılır ve videonun tamamı indirilir.
 
 ## Kurulum ve Çalıştırma
 
